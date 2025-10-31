@@ -8,6 +8,9 @@ import unittest
 
 import configparser
 from unittest.mock import MagicMock
+import pytest
+
+pytestmark = pytest.mark.requires_full_env
 
 from cdds.tests.test_prepare.stubs import VariableParametersStub
 from cdds.tests.test_common.common import DummyMapping
