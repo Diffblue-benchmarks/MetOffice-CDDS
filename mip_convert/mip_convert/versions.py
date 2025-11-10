@@ -66,7 +66,9 @@ def _get_branch_name():
     # The communicate() method returns a tuple in the form (stdoutdata, stderrdata).
     git_command_output = process.communicate()[0].strip()
     if process.returncode == 0:
-        branch_name = '+{}'.format(git_command_output)
+        # Replace slashes with hyphens to comply with PEP 440
+        sanitized_branch = git_command_output.replace('/', '-')
+        branch_name = '+{}'.format(sanitized_branch)
 
     return branch_name
 

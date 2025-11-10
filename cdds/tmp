@@ -1,0 +1,16 @@
+cdds/tests/convert/test_claude_concatenation_setup.py
+cdds/tests/convert/test_claude_config_updater.py
+cdds/tests/convert/test_claude_wrapper.py
+cdds/tests/extract/test_claude_filters.py
+cdds/tests/extract/test_claude_process.py
+cdds/tests/extract/test_claude_runner.py
+cdds/tests/extract/test_claude_validate.py
+cdds/tests/extract/test_claude_variables.py
+cdds/tests/prepare/test_claude_generate.py
+cdds/tests/prepare/test_claude_parameters.py
+cdds/tests/qc/test_claude_contiguity_checker.py
+cdds/tests/qc/test_claude_dataset.py
+cdds/tests/qc/test_claude_models.py
+cdds/tests/qc/test_claude_runner.py
+cdds/tests/qc/test_claude_suite.py
+cdds/tests/validate/test_claude_request_validations.py
