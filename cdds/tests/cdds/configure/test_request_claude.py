@@ -209,6 +209,69 @@ class TestRetrieveRequestMetadata:
         assert result['cmor_dataset']['experiment_id'] == 'piControl'
         assert result['cmor_dataset']['sub_experiment_id'] == 'none'
 
+    def test_retrieve_request_metadata_skips_output_dir_in_required(self):
+        """Test that output_dir in required list is skipped (line 27 coverage)."""
+        mock_request = Mock()
+        mock_request.common.mip_table_dir = '/path/to/mip/tables'
+        mock_request.common.sites_file = '/path/to/sites.txt'
+        mock_request.metadata.license = 'CC BY 4.0'
+        mock_request.metadata.experiment_id = None
+        mock_request.metadata.branch_method = ''
+        mock_request.metadata.base_date = TimePoint(year=1850, month_of_year=1, day_of_month=1)
+        mock_request.metadata.calendar = '360_day'
+        mock_request.metadata.model_id = 'HadGEM3-GC31-LL'
+        mock_request.data.model_workflow_id = 'u-ab123'
+
+        with patch('cdds.configure.request.get_ancil_files', return_value=''):
+            with patch('cdds.configure.request.get_ancil_variables', return_value=''):
+                with patch('cdds.configure.request.get_hybrid_heights_files', return_value=''):
+                    with patch('cdds.configure.request.get_replacement_coordinates_file', return_value=''):
+                        # Include 'output_dir' in required list to trigger the continue
+                        with patch('cdds.configure.request.USER_CONFIG_OPTIONS', {
+                            'cmor_dataset': {
+                                'required': ['calendar', 'output_dir', 'model_id'],
+                                'branch': []
+                            }
+                        }):
+                            result = retrieve_request_metadata(mock_request)
+
+        # Verify that output_dir is set to template value (not from required loop)
+        assert result['cmor_dataset']['output_dir'] == '{{ output_dir }}'
+        # Verify other required items were processed
+        assert result['cmor_dataset']['calendar'] == '360_day'
+        assert result['cmor_dataset']['model_id'] == 'HadGEM3-GC31-LL'
+
+    def test_retrieve_request_metadata_timepoint_in_required_items(self):
+        """Test TimePoint conversion for items in required list (line 30 coverage)."""
+        mock_request = Mock()
+        mock_request.common.mip_table_dir = '/path/to/mip/tables'
+        mock_request.common.sites_file = '/path/to/sites.txt'
+        mock_request.metadata.license = 'CC BY 4.0'
+        mock_request.metadata.experiment_id = None
+        mock_request.metadata.branch_method = ''
+        mock_request.metadata.base_date = TimePoint(year=1850, month_of_year=1, day_of_month=1)
+        mock_request.metadata.calendar = '360_day'
+        # Create a TimePoint for a required field to test line 30
+        mock_request.metadata.some_date_field = TimePoint(year=2000, month_of_year=6, day_of_month=15, hour_of_day=12, minute_of_hour=30, second_of_minute=45)
+        mock_request.data.model_workflow_id = 'u-ab123'
+
+        with patch('cdds.configure.request.get_ancil_files', return_value=''):
+            with patch('cdds.configure.request.get_ancil_variables', return_value=''):
+                with patch('cdds.configure.request.get_hybrid_heights_files', return_value=''):
+                    with patch('cdds.configure.request.get_replacement_coordinates_file', return_value=''):
+                        # Include a TimePoint field in required list
+                        with patch('cdds.configure.request.USER_CONFIG_OPTIONS', {
+                            'cmor_dataset': {
+                                'required': ['calendar', 'some_date_field'],
+                                'branch': []
+                            }
+                        }):
+                            result = retrieve_request_metadata(mock_request)
+
+        # Verify the TimePoint was converted to string
+        assert isinstance(result['cmor_dataset']['some_date_field'], str)
+        assert result['cmor_dataset']['some_date_field'] == '2000-06-15T12:30:45'
+
 
 class TestGetValue:
     """Tests for _get_value function."""
