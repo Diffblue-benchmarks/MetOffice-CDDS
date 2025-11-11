@@ -4,6 +4,7 @@ import pytest
 import json
 import os
 import tempfile
+from unittest.mock import patch, mock_open
 from cdds.common.io import read_json, write_json, delete_file, write_into_temp_file
 
 
@@ -490,6 +491,20 @@ class TestWriteIntoTempFile:
             for path in [temp_path1, temp_path2, temp_path3]:
                 if os.path.exists(path):
                     os.remove(path)
+
+    def test_write_into_temp_file_ioerror(self):
+        """Test that IOError is raised when write fails"""
+        test_data = "test data"
+
+        # Mock open to raise IOError when writing
+        # We need to mock the built-in open function used within write_into_temp_file
+        with patch('builtins.open', side_effect=IOError("Simulated write error")):
+            # This should catch the IOError and re-raise it with a custom message
+            with pytest.raises(IOError) as exc_info:
+                write_into_temp_file(test_data)
+
+            # Verify the error message contains the expected format
+            assert 'Could not write into temp file:' in str(exc_info.value)
 
 
 class TestIntegration:
