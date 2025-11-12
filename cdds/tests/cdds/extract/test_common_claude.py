@@ -1110,10 +1110,158 @@ class TestCondenseConstraints:
 class TestConfigureVariables:
     """Test configure_variables function."""
 
-    @pytest.mark.skip(reason="Function relies on external Variables class and file I/O, complex to mock")
-    def test_configure_variables_placeholder(self):
-        """Placeholder for configure_variables tests."""
-        pass
+    @patch('cdds.extract.common.file_accessible')
+    @patch('cdds.extract.common.Variables')
+    def test_configure_variables_success(self, mock_variables_class, mock_file_accessible):
+        """Test configure_variables with valid input file."""
+        # Setup mocks
+        mock_file_accessible.return_value = True
+        mock_var_instance = MagicMock()
+        mock_variables_class.return_value = mock_var_instance
+
+        # Mock get_variables to return valid variables data
+        variables_data = {
+            "mip": "CMIP6",
+            "experiment_id": "historical",
+            "requested_variables": []
+        }
+        mock_var_instance.get_variables.return_value = variables_data
+
+        # Mock create_variables_list to return variable list
+        var_list = [
+            {"name": "tas", "table": "Amon", "stream": "ap4"},
+            {"name": "pr", "table": "Amon", "stream": "ap4"}
+        ]
+        mock_var_instance.create_variables_list.return_value = var_list
+
+        # Mock missing_variables_list
+        missing_vars = [
+            {"name": "hus", "table": "Amon", "reason": "not active"}
+        ]
+        mock_var_instance.missing_variables_list.return_value = missing_vars
+
+        # Call the function
+        result = configure_variables("/path/to/variables.json")
+
+        # Verify the result
+        assert result == var_list
+        assert len(result) == 2
+
+        # Verify Variables was instantiated correctly
+        mock_variables_class.assert_called_once_with("extract")
+
+        # Verify methods were called
+        mock_file_accessible.assert_called_once_with("/path/to/variables.json", "r")
+        mock_var_instance.get_variables.assert_called_once_with("/path/to/variables.json")
+        mock_var_instance.create_variables_list.assert_called_once_with(variables_data)
+        mock_var_instance.missing_variables_list.assert_called_once()
+
+    @patch('cdds.extract.common.exit_nicely')
+    @patch('cdds.extract.common.file_accessible')
+    @patch('cdds.extract.common.Variables')
+    def test_configure_variables_file_not_accessible(self, mock_variables_class,
+                                                       mock_file_accessible, mock_exit_nicely):
+        """Test configure_variables when file is not accessible."""
+        mock_file_accessible.return_value = False
+        mock_var_instance = MagicMock()
+        mock_variables_class.return_value = mock_var_instance
+
+        # Make exit_nicely raise SystemExit to simulate actual behavior
+        mock_exit_nicely.side_effect = SystemExit(1)
+
+        # Call the function and expect SystemExit
+        with pytest.raises(SystemExit):
+            configure_variables("/path/to/missing.json")
+
+        # Verify exit_nicely was called with the correct error message
+        mock_exit_nicely.assert_called_once()
+        call_args = mock_exit_nicely.call_args[0][0]
+        assert "CRITICAL" in call_args
+        assert "not found" in call_args
+        assert "/path/to/missing.json" in call_args
+
+    @patch('cdds.extract.common.exit_nicely')
+    @patch('cdds.extract.common.file_accessible')
+    @patch('cdds.extract.common.Variables')
+    def test_configure_variables_file_not_readable(self, mock_variables_class,
+                                                     mock_file_accessible, mock_exit_nicely):
+        """Test configure_variables when file returns no variables."""
+        mock_file_accessible.return_value = True
+        mock_var_instance = MagicMock()
+        mock_variables_class.return_value = mock_var_instance
+
+        # Mock get_variables to return False/None (not readable)
+        mock_var_instance.get_variables.return_value = False
+
+        # Make exit_nicely raise SystemExit to simulate actual behavior
+        mock_exit_nicely.side_effect = SystemExit(1)
+
+        # Call the function and expect SystemExit
+        with pytest.raises(SystemExit):
+            configure_variables("/path/to/bad.json")
+
+        # Verify exit_nicely was called with the correct error message
+        mock_exit_nicely.assert_called_once()
+        call_args = mock_exit_nicely.call_args[0][0]
+        assert "CRITICAL" in call_args
+        assert "not readable" in call_args
+        assert "/path/to/bad.json" in call_args
+
+    @patch('cdds.extract.common.file_accessible')
+    @patch('cdds.extract.common.Variables')
+    def test_configure_variables_with_empty_var_list(self, mock_variables_class, mock_file_accessible):
+        """Test configure_variables with empty variable list."""
+        mock_file_accessible.return_value = True
+        mock_var_instance = MagicMock()
+        mock_variables_class.return_value = mock_var_instance
+
+        variables_data = {
+            "mip": "CMIP6",
+            "experiment_id": "historical",
+            "requested_variables": []
+        }
+        mock_var_instance.get_variables.return_value = variables_data
+        mock_var_instance.create_variables_list.return_value = []
+        mock_var_instance.missing_variables_list.return_value = []
+
+        result = configure_variables("/path/to/empty.json")
+
+        assert result == []
+
+    @patch('cdds.extract.common.file_accessible')
+    @patch('cdds.extract.common.Variables')
+    def test_configure_variables_with_multiple_tables(self, mock_variables_class, mock_file_accessible):
+        """Test configure_variables with variables from multiple tables."""
+        mock_file_accessible.return_value = True
+        mock_var_instance = MagicMock()
+        mock_variables_class.return_value = mock_var_instance
+
+        variables_data = {
+            "mip": "CMIP6",
+            "experiment_id": "piControl",
+            "requested_variables": []
+        }
+        mock_var_instance.get_variables.return_value = variables_data
+
+        # Multiple variables from different tables
+        var_list = [
+            {"name": "tas", "table": "Amon", "stream": "ap4"},
+            {"name": "ua", "table": "Amon", "stream": "ap4"},
+            {"name": "tos", "table": "Omon", "stream": "o2"},
+            {"name": "so", "table": "Omon", "stream": "o2"}
+        ]
+        mock_var_instance.create_variables_list.return_value = var_list
+
+        missing_vars = [
+            {"name": "var1", "table": "Amon", "reason": "not active"},
+            {"name": "var2", "table": "Omon", "reason": "not supported"}
+        ]
+        mock_var_instance.missing_variables_list.return_value = missing_vars
+
+        result = configure_variables("/path/to/multi_table.json")
+
+        assert len(result) == 4
+        assert result == var_list
 
 
 class TestConfigureMappings:
