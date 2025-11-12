@@ -36,6 +36,19 @@ class DataRequestObjectMock:
             setattr(self, key, value)
 
 
+def create_data_request_mock(uid, type_name):
+    """
+    Create a mock data request object with the specified type_name as its class name.
+    This approach creates a unique class for each type to properly survive deepcopy.
+    """
+    # Create a class with the desired name
+    cls = type(type_name, (object,), {})
+    obj = cls()
+    obj.uid = uid
+    obj.data_request_object = None
+    return obj
+
+
 def create_simple_mock(uid, type_name):
     """Create a simple object (not unittest.mock.Mock) that survives deepcopy."""
     obj = type('MockDreqObj', (), {})()
@@ -341,19 +354,222 @@ class TestGetExperimentsForCmorvar:
                 pytest.fail("Warning was not suppressed")
 
 
+@pytest.fixture
+def deepcopy_safe_network():
+    """
+    Create a network using only simple objects (no Mock) to survive deepcopy.
+    This fixture is specifically designed for testing functions that use
+    subset_network_for_cmorvar_experiment which performs deepcopy.
+    """
+    network = {}
+
+    # CMORvar
+    mock_cmorvar = create_data_request_mock('cmorvar_1', 'dreq_CMORvar')
+    cmorvar_node = DataRequestNode(mock_cmorvar)
+    cmorvar_node.edges['requestVar'] = ['requestvar_1']
+    network['cmorvar_1'] = cmorvar_node
+
+    # requestVar with priority
+    mock_requestvar = create_data_request_mock('requestvar_1', 'dreq_requestVar')
+    mock_requestvar.priority = 1  # Set priority attribute directly
+    requestvar_node = DataRequestNode(mock_requestvar)
+    requestvar_node.edges['requestVarGroup'] = ['requestvargroup_1']
+    requestvar_node.edges['CMORvar'] = ['cmorvar_1']
+    network['requestvar_1'] = requestvar_node
+
+    # requestVarGroup
+    mock_rvg = create_data_request_mock('requestvargroup_1', 'dreq_requestVarGroup')
+    rvg_node = DataRequestNode(mock_rvg)
+    rvg_node.edges['requestLink'] = ['requestlink_1']
+    rvg_node.edges['requestVar'] = ['requestvar_1']
+    network['requestvargroup_1'] = rvg_node
+
+    # requestLink with mip
+    # Note: DataRequestNode stores the object we pass as data_request_object, so we need to set mip directly on it
+    mock_rl = create_data_request_mock('requestlink_1', 'dreq_requestLink')
+    mock_rl.mip = 'CMIP'  # Set mip attribute directly on the mock object
+    rl_node = DataRequestNode(mock_rl)
+    rl_node.edges['requestItem'] = ['requestitem_1']
+    rl_node.edges['requestVarGroup'] = ['requestvargroup_1']
+    network['requestlink_1'] = rl_node
+
+    # requestItem with mip, priority, nenmax
+    mock_ri = create_data_request_mock('requestitem_1', 'dreq_requestItem')
+    mock_ri.mip = 'CMIP'  # Set attributes directly on the mock object
+    mock_ri.priority = 1
+    mock_ri.nenmax = 3
+    ri_node = DataRequestNode(mock_ri)
+    ri_node.edges['experiment'] = ['experiment_1']
+    ri_node.edges['requestLink'] = ['requestlink_1']
+    ri_node.edges['timeSlice'] = ['_slice_all_years']
+    network['requestitem_1'] = ri_node
+
+    # Experiment
+    mock_exp = create_data_request_mock('experiment_1', 'dreq_experiment')
+    exp_node = DataRequestNode(mock_exp)
+    exp_node.edges['requestItem'] = ['requestitem_1']
+    network['experiment_1'] = exp_node
+
+    # TimeSlice
+    timeslice_all = DataRequestNode(None)
+    timeslice_all.type = 'timeSlice'
+    timeslice_all.uid = '_slice_all_years'
+    network['_slice_all_years'] = timeslice_all
+
+    return network
+
+
+@pytest.fixture
+def deepcopy_safe_multi_mip_network():
+    """
+    Create a network with multiple MIPs and priorities for deepcopy-safe testing.
+    """
+    network = {}
+
+    # CMORvar
+    mock_cmorvar = create_data_request_mock('cmorvar_1', 'dreq_CMORvar')
+    cmorvar_node = DataRequestNode(mock_cmorvar)
+    cmorvar_node.edges['requestVar'] = ['requestvar_1']
+    network['cmorvar_1'] = cmorvar_node
+
+    # requestVar
+    mock_requestvar = create_data_request_mock('requestvar_1', 'dreq_requestVar')
+    mock_requestvar.priority = 1
+    requestvar_node = DataRequestNode(mock_requestvar)
+    requestvar_node.edges['requestVarGroup'] = ['requestvargroup_1']
+    requestvar_node.edges['CMORvar'] = ['cmorvar_1']
+    network['requestvar_1'] = requestvar_node
+
+    # requestVarGroup
+    mock_rvg = create_data_request_mock('requestvargroup_1', 'dreq_requestVarGroup')
+    rvg_node = DataRequestNode(mock_rvg)
+    rvg_node.edges['requestLink'] = ['requestlink_1', 'requestlink_2']
+    rvg_node.edges['requestVar'] = ['requestvar_1']
+    network['requestvargroup_1'] = rvg_node
+
+    # requestLink 1 (CMIP)
+    mock_rl1 = create_data_request_mock('requestlink_1', 'dreq_requestLink')
+    mock_rl1.mip = 'CMIP'
+    rl1_node = DataRequestNode(mock_rl1)
+    rl1_node.edges['requestItem'] = ['requestitem_1']
+    rl1_node.edges['requestVarGroup'] = ['requestvargroup_1']
+    network['requestlink_1'] = rl1_node
+
+    # requestLink 2 (ScenarioMIP)
+    mock_rl2 = create_data_request_mock('requestlink_2', 'dreq_requestLink')
+    mock_rl2.mip = 'ScenarioMIP'
+    rl2_node = DataRequestNode(mock_rl2)
+    rl2_node.edges['requestItem'] = ['requestitem_2']
+    rl2_node.edges['requestVarGroup'] = ['requestvargroup_1']
+    network['requestlink_2'] = rl2_node
+
+    # requestItem 1 (CMIP, priority 1)
+    mock_ri1 = create_data_request_mock('requestitem_1', 'dreq_requestItem')
+    mock_ri1.mip = 'CMIP'
+    mock_ri1.priority = 1
+    mock_ri1.nenmax = 3
+    ri1_node = DataRequestNode(mock_ri1)
+    ri1_node.edges['experiment'] = ['experiment_1']
+    ri1_node.edges['requestLink'] = ['requestlink_1']
+    ri1_node.edges['timeSlice'] = ['_slice_all_years']
+    network['requestitem_1'] = ri1_node
+
+    # requestItem 2 (ScenarioMIP, priority 2)
+    mock_ri2 = create_data_request_mock('requestitem_2', 'dreq_requestItem')
+    mock_ri2.mip = 'ScenarioMIP'
+    mock_ri2.priority = 2
+    mock_ri2.nenmax = 5
+    ri2_node = DataRequestNode(mock_ri2)
+    ri2_node.edges['experiment'] = ['experiment_1']
+    ri2_node.edges['requestLink'] = ['requestlink_2']
+    ri2_node.edges['timeSlice'] = ['_slice_all_years']
+    network['requestitem_2'] = ri2_node
+
+    # Experiment
+    mock_exp = create_data_request_mock('experiment_1', 'dreq_experiment')
+    exp_node = DataRequestNode(mock_exp)
+    exp_node.edges['requestItem'] = ['requestitem_1', 'requestitem_2']
+    network['experiment_1'] = exp_node
+
+    # TimeSlice
+    timeslice_all = DataRequestNode(None)
+    timeslice_all.type = 'timeSlice'
+    timeslice_all.uid = '_slice_all_years'
+    network['_slice_all_years'] = timeslice_all
+
+    return network
+
+
 class TestGetPrioritiesForVariable:
     """Tests for get_priorities_for_variable function"""
 
-    @pytest.mark.skip(reason="Complex mock/deepcopy interaction - Mock objects don't survive deepcopy correctly")
-    def test_get_priorities_single_mip(self, simple_network):
+    def test_get_priorities_single_mip(self, deepcopy_safe_network):
         """Test getting priorities for a single MIP."""
         result = get_priorities_for_variable(
-            'cmorvar_1', 'experiment_1', simple_network
+            'cmorvar_1', 'experiment_1', deepcopy_safe_network
         )
         assert result == {'CMIP': 1}
+        assert isinstance(result, dict)
+        assert len(result) == 1
+
+    def test_get_priorities_multiple_mips(self, deepcopy_safe_multi_mip_network):
+        """Test getting priorities for multiple MIPs."""
+        result = get_priorities_for_variable(
+            'cmorvar_1', 'experiment_1', deepcopy_safe_multi_mip_network
+        )
+        assert 'CMIP' in result
+        assert 'ScenarioMIP' in result
+        # Both get priority 1 from the single requestVar
+        assert result['CMIP'] == 1
+        assert result['ScenarioMIP'] == 1
+        assert len(result) == 2
+
+    def test_get_priorities_takes_minimum_for_same_mip(self, deepcopy_safe_multi_mip_network):
+        """Test that minimum priority is selected when multiple priorities exist for same MIP."""
+        # Add another requestVar with higher priority for CMIP
+        mock_rv2 = create_data_request_mock('requestvar_2', 'dreq_requestVar')
+        mock_rv2.priority = 3
+        rv2_node = DataRequestNode(mock_rv2)
+        rv2_node.edges['requestVarGroup'] = ['requestvargroup_1']
+        rv2_node.edges['CMORvar'] = ['cmorvar_1']
+        deepcopy_safe_multi_mip_network['requestvar_2'] = rv2_node
+
+        # Update cmorvar to link to both requestVars
+        deepcopy_safe_multi_mip_network['cmorvar_1'].edges['requestVar'].append('requestvar_2')
+
+        # Update requestVarGroup to link to both
+        deepcopy_safe_multi_mip_network['requestvargroup_1'].edges['requestVar'].append('requestvar_2')
+
+        result = get_priorities_for_variable(
+            'cmorvar_1', 'experiment_1', deepcopy_safe_multi_mip_network
+        )
+        # Should get minimum priority (1, not 3) for CMIP
+        assert result['CMIP'] == 1
+
+    def test_get_priorities_empty_network_returns_empty_dict(self):
+        """Test that function returns empty dict when no requestVars found."""
+        # Create minimal network with no requestVar nodes
+        network = {}
+
+        # CMORvar
+        mock_cmorvar = create_data_request_mock('cmorvar_1', 'dreq_CMORvar')
+        cmorvar_node = DataRequestNode(mock_cmorvar)
+        # No edges to requestVar
+        network['cmorvar_1'] = cmorvar_node
+
+        # Experiment
+        mock_exp = create_data_request_mock('experiment_1', 'dreq_experiment')
+        exp_node = DataRequestNode(mock_exp)
+        network['experiment_1'] = exp_node
+
+        result = get_priorities_for_variable(
+            'cmorvar_1', 'experiment_1', network
+        )
+        assert result == {}
+        assert isinstance(result, dict)
 
     @pytest.mark.skip(reason="Complex mock/deepcopy interaction - Mock objects don't survive deepcopy correctly")
-    def test_get_priorities_multiple_mips(self, complex_network):
+    def test_get_priorities_multiple_mips_old(self, complex_network):
         """Test getting priorities for multiple MIPs."""
         result = get_priorities_for_variable(
             'cmorvar_1', 'experiment_1', complex_network
