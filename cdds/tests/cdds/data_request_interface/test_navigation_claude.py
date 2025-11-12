@@ -699,25 +699,43 @@ class TestGetEnsembleSizesForVariable:
 class TestGetTimesliceForCmorvarExperiment:
     """Tests for get_timeslice_for_cmorvar_experiment function"""
 
-    @pytest.mark.skip(reason="Complex mock/deepcopy interaction - Mock objects don't survive deepcopy correctly")
-    def test_get_timeslice_basic(self, simple_network):
-        """Test getting timeslice for basic case."""
+    def test_get_timeslice_single_mip(self, deepcopy_safe_network):
+        """Test getting timeslice for a single MIP."""
         result = get_timeslice_for_cmorvar_experiment(
-            'cmorvar_1', 'experiment_1', simple_network
+            'cmorvar_1', 'experiment_1', deepcopy_safe_network
         )
         assert 'CMIP' in result
         assert result['CMIP'] == ['_slice_all_years']
+        assert isinstance(result, dict)
+        assert len(result) == 1
 
-    @pytest.mark.skip(reason="Complex mock/deepcopy interaction - Mock objects don't survive deepcopy correctly")
-    def test_get_timeslice_multiple_mips(self, complex_network):
+    def test_get_timeslice_multiple_mips(self, deepcopy_safe_multi_mip_network):
         """Test getting timeslices for multiple MIPs."""
         result = get_timeslice_for_cmorvar_experiment(
-            'cmorvar_1', 'experiment_1', complex_network
+            'cmorvar_1', 'experiment_1', deepcopy_safe_multi_mip_network
         )
         assert 'CMIP' in result
         assert 'ScenarioMIP' in result
         assert result['CMIP'] == ['_slice_all_years']
-        assert result['ScenarioMIP'] == ['timeslice_1']
+        assert result['ScenarioMIP'] == ['_slice_all_years']
+        assert len(result) == 2
+
+    def test_get_timeslice_empty_network_returns_empty_dict(self):
+        """Test that an empty network returns an empty dict."""
+        # Create minimal network with no requestItem nodes
+        network = {}
+        mock_cmorvar = create_data_request_mock('cmorvar_1', 'dreq_CMORvar')
+        cmorvar_node = DataRequestNode(mock_cmorvar)
+        network['cmorvar_1'] = cmorvar_node
+
+        mock_exp = create_data_request_mock('experiment_1', 'dreq_experiment')
+        exp_node = DataRequestNode(mock_exp)
+        network['experiment_1'] = exp_node
+
+        result = get_timeslice_for_cmorvar_experiment(
+            'cmorvar_1', 'experiment_1', network
+        )
+        assert result == {}
 
 
 class TestGetRvgForCmorvarExperiment:
