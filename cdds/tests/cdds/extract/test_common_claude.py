@@ -1267,7 +1267,145 @@ class TestConfigureVariables:
 class TestConfigureMappings:
     """Test configure_mappings function."""
 
-    @pytest.mark.skip(reason="Function relies on external mappings object structure, complex to mock")
-    def test_configure_mappings_placeholder(self):
-        """Placeholder for configure_mappings tests."""
-        pass
+    def test_configure_mappings_no_missing_or_embargoed(self):
+        """Test configure_mappings with no missing or embargoed mappings."""
+        # Create mock mappings object
+        mock_mappings = MagicMock()
+        mock_mappings.get_missing_mappings.return_value = {
+            "ap4": [],
+            "o2": []
+        }
+        mock_mappings.get_embargoed_mappings.return_value = {
+            "ap4": [],
+            "o2": []
+        }
+
+        result = configure_mappings(mock_mappings)
+
+        # All streams should be True (no missing mappings)
+        assert result == {"ap4": True, "o2": True}
+        mock_mappings.get_missing_mappings.assert_called_once()
+        mock_mappings.get_embargoed_mappings.assert_called_once()
+
+    def test_configure_mappings_with_missing_mappings(self):
+        """Test configure_mappings with missing variable mappings."""
+        mock_mappings = MagicMock()
+        mock_mappings.get_missing_mappings.return_value = {
+            "ap4": [
+                {"var": "tas", "table": "Amon", "reason": "not found in stash"},
+                {"var": "pr", "table": "Amon", "reason": "mapping unavailable"}
+            ],
+            "o2": []
+        }
+        mock_mappings.get_embargoed_mappings.return_value = {
+            "ap4": [],
+            "o2": []
+        }
+
+        result = configure_mappings(mock_mappings)
+
+        # ap4 should be False (has missing mappings), o2 should be True
+        assert result == {"ap4": False, "o2": True}
+
+    def test_configure_mappings_with_missing_no_table(self):
+        """Test configure_mappings with missing mappings without table field."""
+        mock_mappings = MagicMock()
+        mock_mappings.get_missing_mappings.return_value = {
+            "ap4": [
+                {"var": "custom_var", "reason": "not supported"}
+            ]
+        }
+        mock_mappings.get_embargoed_mappings.return_value = {"ap4": []}
+
+        result = configure_mappings(mock_mappings)
+
+        assert result == {"ap4": False}
+
+    def test_configure_mappings_with_embargoed_mappings(self):
+        """Test configure_mappings with embargoed variable mappings."""
+        mock_mappings = MagicMock()
+        mock_mappings.get_missing_mappings.return_value = {
+            "ap4": [],
+            "o2": []
+        }
+        mock_mappings.get_embargoed_mappings.return_value = {
+            "ap4": [
+                {"var": "uas", "table": "Amon"},
+                {"var": "vas", "table": "Amon"}
+            ],
+            "o2": []
+        }
+
+        result = configure_mappings(mock_mappings)
+
+        # Embargoed mappings don't affect stream_mapping status
+        assert result == {"ap4": True, "o2": True}
+
+    def test_configure_mappings_with_embargoed_no_table(self):
+        """Test configure_mappings with embargoed mappings without table field."""
+        mock_mappings = MagicMock()
+        mock_mappings.get_missing_mappings.return_value = {"ap4": []}
+        mock_mappings.get_embargoed_mappings.return_value = {
+            "ap4": [
+                {"var": "experimental_var"}
+            ]
+        }
+
+        result = configure_mappings(mock_mappings)
+
+        assert result == {"ap4": True}
+
+    def test_configure_mappings_with_multiple_streams(self):
+        """Test configure_mappings with multiple streams having different statuses."""
+        mock_mappings = MagicMock()
+        mock_mappings.get_missing_mappings.return_value = {
+            "ap4": [
+                {"var": "tas", "table": "Amon", "reason": "missing"}
+            ],
+            "o2": [],
+            "i3": [
+                {"var": "siconc", "table": "SImon", "reason": "unavailable"}
+            ]
+        }
+        mock_mappings.get_embargoed_mappings.return_value = {
+            "ap4": [
+                {"var": "uas", "table": "Amon"}
+            ],
+            "o2": [],
+            "i3": []
+        }
+
+        result = configure_mappings(mock_mappings)
+
+        # ap4 and i3 should be False (missing mappings), o2 should be True
+        assert result == {"ap4": False, "o2": True, "i3": False}
+
+    def test_configure_mappings_mixed_table_presence(self):
+        """Test configure_mappings with mix of variables with and without table field."""
+        mock_mappings = MagicMock()
+        mock_mappings.get_missing_mappings.return_value = {
+            "ap4": [
+                {"var": "tas", "table": "Amon", "reason": "not found"},
+                {"var": "custom", "reason": "not supported"}
+            ]
+        }
+        mock_mappings.get_embargoed_mappings.return_value = {
+            "ap4": [
+                {"var": "uas", "table": "Amon"},
+                {"var": "experimental"}
+            ]
+        }
+
+        result = configure_mappings(mock_mappings)
+
+        assert result == {"ap4": False}
+
+    def test_configure_mappings_empty_missing_and_embargoed(self):
+        """Test configure_mappings with empty dictionaries."""
+        mock_mappings = MagicMock()
+        mock_mappings.get_missing_mappings.return_value = {}
+        mock_mappings.get_embargoed_mappings.return_value = {}
+
+        result = configure_mappings(mock_mappings)
+
+        assert result == {}
