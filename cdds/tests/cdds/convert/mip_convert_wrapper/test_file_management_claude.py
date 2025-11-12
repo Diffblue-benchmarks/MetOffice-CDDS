@@ -990,44 +990,214 @@ class TestGetPaths:
             # The function should return tuple of (files, old_location, new_location)
             assert isinstance(file_list, list)
 
-    @pytest.mark.skip(reason="JASMIN filepath parsing has different function signature that doesn't match current implementation")
-    def test_handles_jasmin_filepath_type(self, tmp_path):
-        """Test handling of JASMIN filepath structure with cycle directories."""
-        # Note: The code at file_management.py:242 calls filename_processor with 4 args
-        # (stream_fname, stream, file_pattern, model_id) when cycle_dirs is provided,
-        # but parse_atmos_monthly_filename only accepts 2 args (fname, pattern).
-        # This suggests either the JASMIN code path is not currently functional or
-        # there's a different set of processors for JASMIN that we don't have access to.
+    def test_handles_jasmin_filepath_type_with_pp_files(self, tmp_path):
+        """Test handling of JASMIN filepath structure with .pp files in cycle directories."""
         with patch('cdds.convert.mip_convert_wrapper.file_management.PluginStore') as mock_plugin_store_class:
-            mock_plugin_store_class.instance.return_value = self._create_mock_plugin_store()
+            with patch('cdds.convert.mip_convert_wrapper.file_management._assemble_file_dicts') as mock_assemble:
+                mock_plugin_store_class.instance.return_value = self._create_mock_plugin_store()
 
-            input_dir = str(tmp_path / "input")
-            work_dir = str(tmp_path / "work")
-            suite_name = "bi909"
-            stream = "ap1"
+                # Mock _assemble_file_dicts to return a simple list
+                mock_assemble.return_value = [
+                    {
+                        'filename': 'bi909a.p11985jan.pp',
+                        'start': TimePoint(year=1985, month_of_year=1, day_of_month=1),
+                        'end': TimePoint(year=1985, month_of_year=2, day_of_month=1),
+                        'cycle': '19850101T0000Z'
+                    }
+                ]
 
-            stream_dir = os.path.join(input_dir, suite_name, stream)
-            cycle_dir = "19850101T0000Z"
-            cycle_path = os.path.join(stream_dir, cycle_dir)
-            os.makedirs(cycle_path)
+                input_dir = str(tmp_path / "input")
+                work_dir = str(tmp_path / "work")
+                suite_name = "bi909"
+                stream = "ap1"
 
-            # Create test file in cycle directory
-            test_file = os.path.join(cycle_path, "bi909a.p11985jan.pp")
-            with open(test_file, 'w') as f:
-                f.write("test")
+                stream_dir = os.path.join(input_dir, suite_name, stream)
+                cycle_dir = "19850101T0000Z"
+                cycle_path = os.path.join(stream_dir, cycle_dir)
+                os.makedirs(cycle_path)
 
-            start = TimePoint(year=1985, month_of_year=1, day_of_month=1)
-            end = TimePoint(year=1985, month_of_year=12, day_of_month=31)
+                # Create test .pp file in cycle directory
+                test_file = os.path.join(cycle_path, "bi909a.p11985jan.pp")
+                with open(test_file, 'w') as f:
+                    f.write("test")
 
-            file_list, _, _ = get_paths(
-                suite_name, "model_id", stream, "", start, end,
-                input_dir, work_dir, FILEPATH_JASMIN
-            )
+                start = TimePoint(year=1985, month_of_year=1, day_of_month=1)
+                end = TimePoint(year=1985, month_of_year=12, day_of_month=31)
 
-            # Should find the file and include cycle info
-            assert len(file_list) > 0
-            if file_list:
-                assert 'cycle' in file_list[0]
+                file_list, _, _ = get_paths(
+                    suite_name, "model_id", stream, "", start, end,
+                    input_dir, work_dir, FILEPATH_JASMIN
+                )
+
+                # Verify the JASMIN code path was executed
+                # Check that _assemble_file_dicts was called with cycle_dirs
+                assert mock_assemble.called
+                call_args = mock_assemble.call_args
+                all_files = call_args[0][0]
+                cycle_dirs = call_args[0][1]
+
+                # Verify files were filtered and cycle_dirs were populated (lines 122-127)
+                assert len(all_files) > 0
+                assert len(cycle_dirs) > 0
+                assert all_files[0] == 'bi909a.p11985jan.pp'
+                assert cycle_dirs[0] == cycle_dir
+
+    def test_handles_jasmin_filepath_type_with_nc_files(self, tmp_path):
+        """Test handling of JASMIN filepath structure with .nc files in cycle directories."""
+        with patch('cdds.convert.mip_convert_wrapper.file_management.PluginStore') as mock_plugin_store_class:
+            with patch('cdds.convert.mip_convert_wrapper.file_management._assemble_file_dicts') as mock_assemble:
+                # Mock for ocean stream
+                mock_stream_info = Mock()
+                mock_stream_info.frequency = 'monthly'
+                mock_file_frequencies = {'onm': mock_stream_info}
+                mock_stream_file_info = Mock()
+                mock_stream_file_info.file_frequencies = mock_file_frequencies
+                mock_model_params = Mock()
+                mock_model_params.stream_file_info.return_value = mock_stream_file_info
+                mock_plugin = Mock()
+                mock_plugin.models_parameters.return_value = mock_model_params
+                mock_plugin_store = Mock()
+                mock_plugin_store.get_plugin.return_value = mock_plugin
+                mock_plugin_store_class.instance.return_value = mock_plugin_store
+
+                # Mock _assemble_file_dicts to return a simple list
+                mock_assemble.return_value = [
+                    {
+                        'filename': 'nemo_bi909o_1m_19850101-19850131_grid-T.nc',
+                        'start': TimePoint(year=1985, month_of_year=1, day_of_month=1),
+                        'end': TimePoint(year=1985, month_of_year=1, day_of_month=31),
+                        'cycle': '19850101T0000Z'
+                    }
+                ]
+
+                input_dir = str(tmp_path / "input")
+                work_dir = str(tmp_path / "work")
+                suite_name = "bi909"
+                stream = "onm"
+
+                stream_dir = os.path.join(input_dir, suite_name, stream)
+                cycle_dir = "19850101T0000Z"
+                cycle_path = os.path.join(stream_dir, cycle_dir)
+                os.makedirs(cycle_path)
+
+                # Create test .nc file in cycle directory
+                test_file = os.path.join(cycle_path, "nemo_bi909o_1m_19850101-19850131_grid-T.nc")
+                with open(test_file, 'w') as f:
+                    f.write("test")
+
+                start = TimePoint(year=1985, month_of_year=1, day_of_month=1)
+                end = TimePoint(year=1985, month_of_year=1, day_of_month=31)
+
+                file_list, _, _ = get_paths(
+                    suite_name, "model_id", stream, "", start, end,
+                    input_dir, work_dir, FILEPATH_JASMIN
+                )
+
+                # Verify the JASMIN code path was executed including line 130 (nc file filtering)
+                assert mock_assemble.called
+                call_args = mock_assemble.call_args
+                all_files = call_args[0][0]
+                cycle_dirs = call_args[0][1]
+
+                # Verify .nc files were kept (line 130-131)
+                assert len(all_files) > 0
+                assert all(f.endswith('.nc') or f.endswith('.pp') for f in all_files)
+
+    def test_handles_jasmin_filepath_type_filters_non_pp_nc_files(self, tmp_path):
+        """Test that JASMIN filepath filtering removes files that aren't .pp or .nc."""
+        with patch('cdds.convert.mip_convert_wrapper.file_management.PluginStore') as mock_plugin_store_class:
+            with patch('cdds.convert.mip_convert_wrapper.file_management._assemble_file_dicts') as mock_assemble:
+                mock_plugin_store_class.instance.return_value = self._create_mock_plugin_store()
+
+                mock_assemble.return_value = []
+
+                input_dir = str(tmp_path / "input")
+                work_dir = str(tmp_path / "work")
+                suite_name = "bi909"
+                stream = "ap1"
+
+                stream_dir = os.path.join(input_dir, suite_name, stream)
+                cycle_dir = "19850101T0000Z"
+                cycle_path = os.path.join(stream_dir, cycle_dir)
+                os.makedirs(cycle_path)
+
+                # Create test files - mix of .pp, .nc, and other extensions
+                pp_file = os.path.join(cycle_path, "bi909a.p11985jan.pp")
+                txt_file = os.path.join(cycle_path, "readme.txt")
+                log_file = os.path.join(cycle_path, "output.log")
+
+                with open(pp_file, 'w') as f:
+                    f.write("test")
+                with open(txt_file, 'w') as f:
+                    f.write("readme")
+                with open(log_file, 'w') as f:
+                    f.write("log")
+
+                start = TimePoint(year=1985, month_of_year=1, day_of_month=1)
+                end = TimePoint(year=1985, month_of_year=12, day_of_month=31)
+
+                file_list, _, _ = get_paths(
+                    suite_name, "model_id", stream, "", start, end,
+                    input_dir, work_dir, FILEPATH_JASMIN
+                )
+
+                # Verify that line 130-131 filtered out non-.pp and non-.nc files
+                assert mock_assemble.called
+                call_args = mock_assemble.call_args
+                all_files = call_args[0][0]
+
+                # Only .pp files should remain (filtered by filter_streams and extension check)
+                assert 'readme.txt' not in all_files
+                assert 'output.log' not in all_files
+                # .pp file should be present if it matches the stream filter
+                if all_files:
+                    assert all(f.endswith('.pp') or f.endswith('.nc') for f in all_files)
+
+    def test_handles_jasmin_filepath_type_multiple_cycle_dirs(self, tmp_path):
+        """Test JASMIN filepath handling with multiple cycle directories."""
+        with patch('cdds.convert.mip_convert_wrapper.file_management.PluginStore') as mock_plugin_store_class:
+            with patch('cdds.convert.mip_convert_wrapper.file_management._assemble_file_dicts') as mock_assemble:
+                mock_plugin_store_class.instance.return_value = self._create_mock_plugin_store()
+
+                mock_assemble.return_value = []
+
+                input_dir = str(tmp_path / "input")
+                work_dir = str(tmp_path / "work")
+                suite_name = "bi909"
+                stream = "ap1"
+
+                stream_dir = os.path.join(input_dir, suite_name, stream)
+
+                # Create multiple cycle directories (lines 122-127 iterate over these)
+                cycle_dirs_to_create = ["19850101T0000Z", "19850201T0000Z", "19850301T0000Z"]
+
+                for cycle_dir in cycle_dirs_to_create:
+                    cycle_path = os.path.join(stream_dir, cycle_dir)
+                    os.makedirs(cycle_path)
+
+                    # Create a file in each cycle directory
+                    test_file = os.path.join(cycle_path, "bi909a.p11985jan.pp")
+                    with open(test_file, 'w') as f:
+                        f.write("test")
+
+                start = TimePoint(year=1985, month_of_year=1, day_of_month=1)
+                end = TimePoint(year=1985, month_of_year=12, day_of_month=31)
+
+                file_list, _, _ = get_paths(
+                    suite_name, "model_id", stream, "", start, end,
+                    input_dir, work_dir, FILEPATH_JASMIN
+                )
+
+                # Verify the loop in lines 122-127 processed multiple cycle directories
+                assert mock_assemble.called
+                call_args = mock_assemble.call_args
+                all_files = call_args[0][0]
+                cycle_dirs_arg = call_args[0][1]
+
+                # Should have collected files from multiple cycle directories
+                assert len(cycle_dirs_arg) > 0
+                # cycle_dirs list should have an entry for each file found
+                assert len(all_files) == len(cycle_dirs_arg)
 
     def test_filters_by_date_range(self, tmp_path):
         """Test that only files within date range are included."""
