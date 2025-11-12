@@ -29,7 +29,7 @@ class TestCalculateISODatetimes:
         return {
             'start_date': parser.parse('2020-01-01T00:00:00Z'),
             'end_date': parser.parse('2020-12-31T00:00:00Z'),
-            'base_date': parser.parse('1850-01-01T00:00:00Z'),
+            'base_date': parser.parse('2018-01-01T00:00:00Z'),
             'cycling_frequency': duration_parser.parse('P1D'),
             'concatenation_window': duration_parser.parse('P1M'),
         }
