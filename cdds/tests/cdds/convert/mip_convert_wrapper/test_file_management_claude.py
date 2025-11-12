@@ -479,6 +479,36 @@ class TestAssembleFileDicts:
         assert len(result) == 2
         assert all('good' in f['filename'] for f in result)
 
+    def test_skips_files_with_attribute_error_with_cycle_dirs(self):
+        """Test that files causing AttributeError are skipped gracefully in JASMIN code path."""
+        # This test covers lines 252-253, which are in the exception handler
+        # for the cycle_dirs branch of _assemble_file_dicts
+        def mock_processor(fname, stream, pattern, model_id):
+            # Raise AttributeError for malformed files (simulating junk files)
+            if 'bad' in fname:
+                raise AttributeError('Bad file format')
+            return {
+                'filename': fname,
+                'start': TimePoint(year=2010, month_of_year=1, day_of_month=1),
+                'end': TimePoint(year=2010, month_of_year=2, day_of_month=1),
+            }
+
+        file_list = ['good.nc', 'bad_junk.nc', 'good2.nc']
+        cycle_dirs = ['20100101T0000Z', '20100101T0000Z', '20100201T0000Z']
+        pattern = re.compile(r'.*')
+        period_start = TimePoint(year=2009, month_of_year=1, day_of_month=1)
+        period_end = TimePoint(year=2010, month_of_year=6, day_of_month=1)
+
+        result = _assemble_file_dicts(
+            file_list, cycle_dirs, mock_processor, 'onm', '', pattern,
+            period_start, period_end, 'model_id'
+        )
+
+        # Should only have the two good files, bad_junk.nc should be skipped
+        assert len(result) == 2
+        assert all('good' in f['filename'] for f in result)
+        assert not any('bad' in f['filename'] for f in result)
+
 
 class TestCopyToStagingDir:
     """Tests for the copy_to_staging_dir function."""
