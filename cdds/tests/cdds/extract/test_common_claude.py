@@ -561,6 +561,19 @@ class TestCheckDimensions:
         result = check_dimensions(headers)
         assert result is False
 
+    @patch('cdds.extract.common.re.search')
+    def test_check_dimensions_index_error_on_group(self, mock_search):
+        """Test check_dimensions when match.group(2) raises IndexError."""
+        # Create a mock match object that raises IndexError when accessing group(2)
+        mock_match = MagicMock()
+        mock_match.group.side_effect = IndexError("no such group")
+        mock_search.return_value = mock_match
+
+        headers = "time = UNLIMITED ; // (10 currently)"
+        result = check_dimensions(headers)
+        # Should return False when IndexError is caught
+        assert result is False
+
 
 class TestCalculatePeriod:
     """Test calculate_period function."""
