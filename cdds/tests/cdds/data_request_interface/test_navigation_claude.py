@@ -741,24 +741,55 @@ class TestGetTimesliceForCmorvarExperiment:
 class TestGetRvgForCmorvarExperiment:
     """Tests for get_rvg_for_cmorvar_experiment function"""
 
-    @pytest.mark.skip(reason="Complex mock/deepcopy interaction - Mock objects don't survive deepcopy correctly")
-    def test_get_rvg_basic(self, simple_network):
-        """Test getting request variable groups for basic case."""
+    def test_get_rvg_single_mip(self, deepcopy_safe_network):
+        """Test getting request variable groups for a single MIP."""
         result = get_rvg_for_cmorvar_experiment(
-            'cmorvar_1', 'experiment_1', simple_network
+            'cmorvar_1', 'experiment_1', deepcopy_safe_network
         )
         assert 'CMIP' in result
         assert 'requestvargroup_1' in result['CMIP']
+        assert isinstance(result, defaultdict)
+        assert len(result) == 1
+        assert len(result['CMIP']) == 1
 
-    @pytest.mark.skip(reason="Complex mock/deepcopy interaction - Mock objects don't survive deepcopy correctly")
-    def test_get_rvg_returns_defaultdict(self, simple_network):
+    def test_get_rvg_multiple_mips(self, deepcopy_safe_multi_mip_network):
+        """Test getting request variable groups for multiple MIPs."""
+        result = get_rvg_for_cmorvar_experiment(
+            'cmorvar_1', 'experiment_1', deepcopy_safe_multi_mip_network
+        )
+        assert 'CMIP' in result
+        assert 'ScenarioMIP' in result
+        assert 'requestvargroup_1' in result['CMIP']
+        assert 'requestvargroup_1' in result['ScenarioMIP']
+        # Same requestVarGroup can appear in multiple MIPs
+        assert len(result) == 2
+
+    def test_get_rvg_returns_defaultdict(self, deepcopy_safe_network):
         """Test that result is a defaultdict with lists."""
         result = get_rvg_for_cmorvar_experiment(
-            'cmorvar_1', 'experiment_1', simple_network
+            'cmorvar_1', 'experiment_1', deepcopy_safe_network
         )
         assert isinstance(result, defaultdict)
         # Accessing non-existent key should return empty list
         assert result['NonExistentMIP'] == []
+
+    def test_get_rvg_empty_network_returns_empty_defaultdict(self):
+        """Test that an empty network returns an empty defaultdict."""
+        # Create minimal network with no requestVarGroup nodes
+        network = {}
+        mock_cmorvar = create_data_request_mock('cmorvar_1', 'dreq_CMORvar')
+        cmorvar_node = DataRequestNode(mock_cmorvar)
+        network['cmorvar_1'] = cmorvar_node
+
+        mock_exp = create_data_request_mock('experiment_1', 'dreq_experiment')
+        exp_node = DataRequestNode(mock_exp)
+        network['experiment_1'] = exp_node
+
+        result = get_rvg_for_cmorvar_experiment(
+            'cmorvar_1', 'experiment_1', network
+        )
+        assert isinstance(result, defaultdict)
+        assert len(result) == 0
 
 
 class TestWalkNetwork:
