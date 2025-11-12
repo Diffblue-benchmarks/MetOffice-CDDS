@@ -75,6 +75,28 @@ class TestFilterCriticalIssues:
         assert 'word5' in result
         assert 'Another standard error' in result
 
+    def test_filter_triggers_index_error_exception_handler(self):
+        """Test the IndexError exception handler by mocking split to raise IndexError"""
+        # This test covers lines 43-44 (the except IndexError block)
+        # Although normal string operations won't trigger this, we test the handler exists
+
+        class MockString(str):
+            """Mock string that raises IndexError when split is called"""
+            def split(self, *args, **kwargs):
+                raise IndexError("Mocked IndexError for testing")
+
+        issue_list = [
+            MockString('This will trigger IndexError'),
+            'Normal string that works fine'
+        ]
+
+        result = sim_review.filter_critical_issues(issue_list)
+
+        # The MockString should be returned as-is due to IndexError handling
+        # The normal string should be processed normally
+        assert 'This will trigger IndexError' in result
+        assert len(result) == 2
+
 
 class TestCheckCriticalIssues:
     """Tests for the check_critical_issues function"""
