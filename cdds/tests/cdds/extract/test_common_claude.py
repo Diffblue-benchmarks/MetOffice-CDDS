@@ -816,10 +816,13 @@ class TestStreamFileTemplate:
         result = stream_file_template("i33", "u-as744")
         assert result == ["cice_as744i_13_*"]
 
-    @pytest.mark.skip(reason="InputError not imported in module, would cause NameError")
     def test_stream_file_template_unknown_stream(self):
-        """Test template for unknown stream type."""
-        with pytest.raises(NameError):  # InputError is not defined in the module
+        """Test template for unknown stream type.
+
+        The function tries to raise InputError for unknown stream types,
+        but InputError is not defined in the module, so it raises NameError instead.
+        """
+        with pytest.raises(NameError, match="InputError"):
             stream_file_template("x1", "u-as744")
 
 
